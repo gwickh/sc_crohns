@@ -23,12 +23,9 @@ source ~/.bashrc
 conda activate r_scripts
 scripts=(
     # 2_pathway_analysis.R
-    # 3_GO_hierarchy_traversal.R
-    # 4_GO_visualisation.R
-    # 5_GO_significant_DAGs.R
-    6_Reactome_hierarchy_traversal.R
-    7_Reactome_visualisation.R
-    8_Reactome_significant_DAGs.R
+    3_pathway_hierarchy_traversal.R
+    4_pathway_visualisation.R
+    5_pathway_significant_DAGs.R
 
 )
 
