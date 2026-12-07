@@ -21,7 +21,7 @@ output_dir <- path.expand(
 
 input_file <- file.path(
     output_dir,
-    "adata_low_conf_hc_celltype_anchor_profiles.Rds"
+    "adata_final_curated.Rds"
 )
 
 diagnosis_column <- "diagnosis"
@@ -81,7 +81,7 @@ message(
     paste(Layers(seurat_file[["RNA"]]), collapse = ", ")
 )
 
-seurat_file <- subset(seurat_file, subset = final_curated_labels != "low_conf")
+seurat_file <- subset(seurat_file, subset = curated != "low_conf")
 
 # Extract metadata
 metadata <- seurat_file[[]]

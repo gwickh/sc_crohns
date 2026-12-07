@@ -12,6 +12,12 @@
 
 # Usage: sbatch sc_crohns/cellchat/cellchat_slurm.sh sc_crohns/cellchat/ project-area/data/crohns_scrnaseq/10c_14n_analysis/cellchat_output/
 
+source "$HOME/.bashrc"
+set -e
+conda activate cellchat_r46
+export R_LIBS_USER="$HOME/project-area/data/crohns_scrnaseq/r-libraries/cellchat_r46"
+export RETICULATE_PYTHON="$CONDA_PREFIX/bin/python"
+
 # Arguments
 SCRIPT_DIR="$1"
 OUT_DIR="$2"
@@ -19,13 +25,12 @@ OUT_DIR="$2"
 # Create output directory if it doesn't exist
 mkdir -p "${OUT_DIR}"
 
-source ~/.bashrc
-conda activate r_scripts
+
 scripts=(
-    "convert_h5_seurat.R"
-    "1a_cellchat_calculate_interactions.R"
+    # "convert_h5_seurat.R"
+    # "1a_cellchat_calculate_interactions.R"
     "1b_cellchat_compare.R"
-    "1b_cellchat_LR_interactions.R"
+    "1c_cellchat_LR_interactions.R"
 )
 
 for script in "${scripts[@]}"; do

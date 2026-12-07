@@ -10,6 +10,7 @@ library(ComplexHeatmap)
 library(scales)
 
 options(stringsAsFactors = FALSE)
+future::plan(future::sequential)
 
 # Vars
 path <- path.expand(
@@ -164,7 +165,7 @@ plot_pathways_dotplot("crohns_interactions", cellchat.crohns, 6, 8)
 pdf(file.path(path, "UMAP.pdf"), width = 10, height = 6)
 cellchat.normal <- computeNetSimilarity(cellchat.normal, type = "functional", thresh = 0.25)
 cellchat.normal <- netEmbedding(cellchat.normal, type = "functional")
-cellchat.normal <- netClustering(cellchat.normal, type = "functional")
+cellchat.normal <- netClustering(cellchat.normal, type = "functional", do.parallel = FALSE)
 umap1 <- netVisual_embedding(
   cellchat.normal, 
   type = "functional", 
@@ -175,7 +176,7 @@ umap1 <- netVisual_embedding(
 
 cellchat.crohns <- computeNetSimilarity(cellchat.crohns, type = "functional", thresh = 0.25)
 cellchat.crohns <- netEmbedding(cellchat.crohns, type = "functional")
-cellchat.crohns <- netClustering(cellchat.crohns, type = "functional")
+cellchat.crohns <- netClustering(cellchat.crohns, type = "functional", do.parallel = FALSE)
 umap2 <- netVisual_embedding(
   cellchat.crohns, 
   type = "functional", 
@@ -187,7 +188,7 @@ dev.off()
 
 cellchat_merged <- computeNetSimilarityPairwise(cellchat_merged, type = "functional", thresh = 0.25)
 cellchat_merged <- netEmbedding(cellchat_merged, type = "functional")
-cellchat_merged <- netClustering(cellchat_merged, type = "functional")
+cellchat_merged <- netClustering(cellchat_merged, type = "functional", do.parallel = FALSE)
 umap <- netVisual_embeddingPairwise(
   cellchat_merged, 
   slot.name = "netP",
@@ -543,7 +544,7 @@ plot_pathways_dotplot("crohns_interactions", cellchat.crohns, 6, 8)
 pdf(file.path(path, "UMAP.pdf"), width = 10, height = 6)
 cellchat.normal <- computeNetSimilarity(cellchat.normal, type = "functional", thresh = 0.25)
 cellchat.normal <- netEmbedding(cellchat.normal, type = "functional")
-cellchat.normal <- netClustering(cellchat.normal, type = "functional")
+cellchat.normal <- netClustering(cellchat.normal, type = "functional", do.parallel = FALSE)
 umap1 <- netVisual_embedding(
   cellchat.normal, 
   type = "functional", 
@@ -554,7 +555,7 @@ umap1 <- netVisual_embedding(
 
 cellchat.crohns <- computeNetSimilarity(cellchat.crohns, type = "functional", thresh = 0.25)
 cellchat.crohns <- netEmbedding(cellchat.crohns, type = "functional")
-cellchat.crohns <- netClustering(cellchat.crohns, type = "functional")
+cellchat.crohns <- netClustering(cellchat.crohns, type = "functional", do.parallel = FALSE)
 umap2 <- netVisual_embedding(
   cellchat.crohns, 
   type = "functional", 
@@ -566,7 +567,7 @@ dev.off()
 
 cellchat_merged <- computeNetSimilarityPairwise(cellchat_merged, type = "functional", thresh = 0.25)
 cellchat_merged <- netEmbedding(cellchat_merged, type = "functional")
-cellchat_merged <- netClustering(cellchat_merged, type = "functional")
+cellchat_merged <- netClustering(cellchat_merged, type = "functional", do.parallel = FALSE)
 umap <- netVisual_embeddingPairwise(
   cellchat_merged, 
   slot.name = "netP",
