@@ -34,3 +34,5 @@ for script in "${scripts[@]}"; do
             2> "${OUT_DIR}/${script}.stderr"
     echo "${script} completed"
 done
+
+conda deactivate
