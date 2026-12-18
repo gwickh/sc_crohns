@@ -19,20 +19,30 @@ OUT_DIR="$2"
 
 # Create output directory if it doesn't exist
 mkdir -p "${OUT_DIR}"
+
 source ~/.bashrc
 conda activate xenium_scripts
+source "$HOME/.bashrc"
+set -e
+conda activate xenium_scripts
 
-scripts=(
-    "1_create_analysis_object.py"
-    "2_xenium_preprocessing.py"
-)
+scripts="$1"
+run="$2"
+data="$HOME/project-area/data"
+xenium="$data/crohns_spatial_xenium"
+ref="$data/crohns_scrnaseq/10c_14n_analysis/scvi_tools_10x_old"
+workers="${SLURM_CPUS_PER_TASK:-4}"
 
-for script in "${scripts[@]}"; do
-    echo "Running ${script}"
-    python "${SCRIPT_DIR}/${script}" --outdir "${OUT_DIR}" \
-            1> "${OUT_DIR}/${script}.stdout" \
-            2> "${OUT_DIR}/${script}.stderr"
-    echo "${script} completed"
-done
+# python "$scripts/01_preprocess_xenium.py" \
+#   --input "$xenium/spatialdata" \
+#   --outdir "$run" \
+#   --workers "$workers"
 
-conda deactivate
+python "$scripts/02_transfer_scanvi.py" \
+  --input "$run/preprocessing/combined_preprocessed.h5ad" \
+  --outdir "$run/annotation" \
+  --reference-model "$ref/scanvi_model_ref" \
+  --reference-data "$ref/obj_healthy_adult_pediatric_TIL.h5ad" \
+  --accelerator cpu \
+  --workers "$workers" \
+  --mode panel-refit
