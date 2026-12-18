@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""
-QC, normalise and concatenate exported Xenium tables for later annotation.
+"""QC, normalise and concatenate exported Xenium tables for later annotation.
 
 Reads tables only; never loads images, masks or transcript points. All panel
 genes remain in the final object. HVG filtering affects embeddings only.
@@ -20,7 +19,9 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
-VERSION = "1.0.0"
+from xenium_spatial.utils.xenium_sampling import balanced_indices
+
+VERSION = "1.0.1"
 
 
 def say(text):
@@ -41,6 +42,8 @@ def libraries():
     import scanpy as sc
     import scipy.sparse as sp
 
+    ad.settings.allow_write_nullable_strings = True
+
 
 def discover(path):
     path = Path(path).expanduser().absolute()
@@ -53,8 +56,7 @@ def discover(path):
         if (p / "tables" / "table").is_dir() and not p.name.startswith(".")
     )
     require(
-        bool(result),
-        f"No completed SpatialData stores with tables/table found: {path}",
+        bool(result), f"No completed SpatialData stores with tables/table found: {path}"
     )
     return result
 
@@ -153,8 +155,7 @@ def cell_qc(source, args, store):
     if "transcript_counts" in obs:
         require(
             np.array_equal(
-                obs.transcript_counts.to_numpy(),
-                obs.total_counts.to_numpy(),
+                obs.transcript_counts.to_numpy(), obs.total_counts.to_numpy()
             ),
             "Source transcript_counts differs from gene matrix",
         )
@@ -181,12 +182,10 @@ def cell_qc(source, args, store):
         obs[column] = values
     totals = obs.total_counts.to_numpy()
     obs["negative_control_per_1000_gene"] = ratio_per_1000(
-        (obs.control_probe_counts + obs.control_codeword_counts).to_numpy(),
-        totals,
+        (obs.control_probe_counts + obs.control_codeword_counts).to_numpy(), totals
     )
     obs["genomic_control_per_1000_gene"] = ratio_per_1000(
-        obs.genomic_control_counts.to_numpy(),
-        totals,
+        obs.genomic_control_counts.to_numpy(), totals
     )
     flags = {
         "qc_fail_min_counts": totals < args.min_counts,
@@ -258,8 +257,7 @@ def normalise(counts, target):
     matrix = counts.astype(np.float32)
     totals = row_totals(counts)
     require(
-        (totals > 0).all(),
-        "Retained RNA-empty cells; --min-counts must be at least 1",
+        (totals > 0).all(), "Retained RNA-empty cells; --min-counts must be at least 1"
     )
     matrix = matrix.multiply((target / totals).astype(np.float32)[:, None]).tocsr()
     np.log1p(matrix.data, out=matrix.data)
@@ -281,11 +279,11 @@ def gene_statistics(adata, args):
             inplace=False,
         )
         scores = hvg.dispersions_norm.to_numpy(dtype=float)
-        selected = hvg.highly_variable.to_numpy()
+        selected = hvg.highly_variable.to_numpy(copy=True)
     except ValueError as exc:
         method = "variance_rank_fallback"
         say(
-            f"WARN: Seurat dispersion binning unavailable ({exc}); recording variance-rank fallback for this sample",
+            f"WARN: Seurat dispersion binning unavailable ({exc}); recording variance-rank fallback for this sample"
         )
         scores = variance
         selected = np.zeros(adata.n_vars, dtype=bool)
@@ -293,37 +291,6 @@ def gene_statistics(adata, args):
     scores = np.nan_to_num(scores, nan=0.0, posinf=0.0, neginf=0.0)
     selected &= variance > 0
     return n_cells, means, variance, scores, selected, method
-
-
-def balanced_indices(labels, maximum, seed):
-    rng = np.random.default_rng(seed)
-    groups = [
-        np.flatnonzero(np.asarray(labels).astype(str) == name)
-        for name in sorted(set(np.asarray(labels).astype(str)))
-    ]
-    require(maximum >= len(groups), "Sketch size must represent every sample")
-    maximum = min(maximum, sum(map(len, groups)))
-    quotas = np.zeros(len(groups), dtype=int)
-    left = maximum
-    while left:
-        available = [i for i, group in enumerate(groups) if quotas[i] < len(group)]
-        share = left // len(available)
-        if share == 0:
-            quotas[available[:left]] += 1
-            break
-        increments = np.array(
-            [min(len(groups[i]) - quotas[i], share) for i in available],
-        )
-        quotas[available] += increments
-        left -= int(increments.sum())
-    return np.sort(
-        np.concatenate(
-            [
-                rng.choice(group, size=n, replace=False)
-                for group, n in zip(groups, quotas)
-            ],
-        ),
-    )
 
 
 def select_rows(dataset, indices, chunk=10000):
@@ -340,11 +307,7 @@ def select_rows(dataset, indices, chunk=10000):
 def new_array(group, name, shape, dtype):
     require(name not in group, f"Embedding already exists: {name}")
     result = group.create_dataset(
-        name,
-        shape=shape,
-        dtype=dtype,
-        chunks=True,
-        compression="gzip",
+        name, shape=shape, dtype=dtype, chunks=True, compression="gzip"
     )
     result.attrs["encoding-type"], result.attrs["encoding-version"] = "array", "0.2.0"
     return result
@@ -372,7 +335,7 @@ def embeddings(path, args, final_var, sources, hvg_methods):
         )
         require(len(fit_indices) >= 4, "Need at least 4 retained cells for embeddings")
         say(
-            f"EMBEDDING: {mode}; {len(fit_indices):,} fit cells of {len(obs):,} total; no batch correction",
+            f"EMBEDDING: {mode}; {len(fit_indices):,} fit cells of {len(obs):,} total; no batch correction"
         )
         reference = ad.AnnData(
             X=select_rows(matrix, fit_indices),
@@ -454,7 +417,7 @@ def embeddings(path, args, final_var, sources, hvg_methods):
                 query = lambda block: index.query(block, k=k)
             else:
                 index = NearestNeighbors(n_neighbors=k, n_jobs=args.workers).fit(
-                    fit_pcs,
+                    fit_pcs
                 )
 
                 def query(block):
@@ -462,17 +425,14 @@ def embeddings(path, args, final_var, sources, hvg_methods):
                     return neighbors, distance
 
             umap_array = new_array(
-                handle["obsm"],
-                "X_umap_projected",
-                (len(obs), 2),
-                np.float32,
+                handle["obsm"], "X_umap_projected", (len(obs), 2), np.float32
             )
             codes = np.empty(len(obs), dtype=np.int32)
             support = np.empty(len(obs), dtype=np.float32)
             for start in range(0, len(obs), args.chunk_cells):
                 stop = min(start + args.chunk_cells, len(obs))
                 block = matrix[start:stop, :][:, hvg].multiply(
-                    (1 / scales).astype(np.float32),
+                    (1 / scales).astype(np.float32)
                 )
                 pcs = np.asarray(block @ pca.components_.T - offset, dtype=np.float32)
                 a, b = np.searchsorted(fit_indices, [start, stop])
@@ -504,22 +464,19 @@ def embeddings(path, args, final_var, sources, hvg_methods):
                     or start // args.chunk_cells % 25 == 0
                 ):
                     say(
-                        f"PROJECT: {stop:,}/{len(obs):,} cells (reference UMAP/cluster projection, not a full-cell graph)",
+                        f"PROJECT: {stop:,}/{len(obs):,} cells (reference UMAP/cluster projection, not a full-cell graph)"
                     )
             obs["leiden_projected"] = pd.Categorical.from_codes(
-                codes,
-                categories=categories,
+                codes, categories=categories
             )
             reference_codes = np.full(len(obs), -1, dtype=np.int32)
             reference_codes[fit_indices] = fit_codes
             obs["leiden_reference"] = pd.Categorical.from_codes(
-                reference_codes,
-                categories=categories,
+                reference_codes, categories=categories
             )
             obs["projected_label_support"] = support
             reference.layers["counts"] = select_rows(
-                sparse_dataset(handle["layers/counts"]),
-                fit_indices,
+                sparse_dataset(handle["layers/counts"]), fit_indices
             )
         loadings = np.zeros((len(final_var), n_pcs), dtype=np.float32)
         loadings[hvg] = pca.components_.T
@@ -599,8 +556,7 @@ def validate_combined(path, summary, args):
             )
             require(
                 np.array_equal(
-                    raw.getnnz(axis=1),
-                    obs.n_genes_by_counts.iloc[start:stop],
+                    raw.getnnz(axis=1), obs.n_genes_by_counts.iloc[start:stop]
                 ),
                 "Detected-gene totals changed",
             )
@@ -618,7 +574,7 @@ def validate_combined(path, summary, args):
                         f"Nonfinite {key}",
                     )
     say(
-        f"PASS: saved {len(obs):,} cells × {len(var):,} genes; complete raw-count, QC, normalisation and embedding checks",
+        f"PASS: saved {len(obs):,} cells × {len(var):,} genes; complete raw-count, QC, normalisation and embedding checks"
     )
 
 
@@ -629,14 +585,10 @@ def main(argv=None):
         help="Parent of exported SpatialData stores; default OUTDIR/spatialdata",
     )
     parser.add_argument(
-        "--outdir",
-        required=True,
-        help="Creates a new OUTDIR/preprocessing directory",
+        "--outdir", required=True, help="Creates a new OUTDIR/preprocessing directory"
     )
     parser.add_argument(
-        "--sample",
-        action="append",
-        help="Select sample store stem; repeatable",
+        "--sample", action="append", help="Select sample store stem; repeatable"
     )
     parser.add_argument("--min-counts", type=int, default=1)
     parser.add_argument("--min-genes", type=int, default=1)
@@ -672,9 +624,7 @@ def main(argv=None):
         help="Skip unit-variance scaling of PCA input; X always remains unscaled log expression",
     )
     parser.add_argument(
-        "--embedding-mode",
-        choices=["auto", "full", "sketch"],
-        default="auto",
+        "--embedding-mode", choices=["auto", "full", "sketch"], default="auto"
     )
     parser.add_argument("--full-graph-limit", type=int, default=250000)
     parser.add_argument("--sketch-size", type=int, default=100000)
@@ -799,9 +749,7 @@ def main(argv=None):
             qc_frame = qc_frame.reindex(columns=qc_columns)
             qc_frame.to_csv(qc_output, index=False, header=not summaries)
             sample_rows = np.random.default_rng(args.seed + len(summaries)).choice(
-                len(obs),
-                size=min(plot_cap, len(obs)),
-                replace=False,
+                len(obs), size=min(plot_cap, len(obs)), replace=False
             )
             plotted.append(obs.iloc[sample_rows].copy())
             summaries.append(summary)
@@ -819,8 +767,7 @@ def main(argv=None):
             obj.obsm["spatial"] = xy[retained]
             obj.obs["size_factor"] = obj.obs.total_counts / args.target_sum
             detection, means, variance, scores, hvg, hvg_method = gene_statistics(
-                obj,
-                args,
+                obj, args
             )
             hvg_methods[sample] = hvg_method
             genes_stats.append((len(obj), detection, means, variance, scores, hvg))
@@ -835,15 +782,14 @@ def main(argv=None):
             obj.write_h5ad(paths[sample], compression="gzip")
             sources[sample] = str(store)
             say(
-                f"PASS {sample}: retained {summary['n_retained']:,}/{summary['n_input']:,} cells; {obj.n_vars:,} genes; controls kept as QC metadata",
+                f"PASS {sample}: retained {summary['n_retained']:,}/{summary['n_input']:,} cells; {obj.n_vars:,} genes; controls kept as QC metadata"
             )
             del obj, source, counts
             gc.collect()
     summary = pd.DataFrame(summaries)
     summary.to_csv(partial / "tables/sample_qc.csv", index=False)
     pd.concat(metadata_frames).to_csv(
-        partial / "tables/gene_metadata_by_sample.csv",
-        index=False,
+        partial / "tables/gene_metadata_by_sample.csv", index=False
     )
     plot_cells = pd.concat(plotted)
     plot_cells.reset_index().to_csv(partial / "tables/plot_cells.csv.gz", index=False)
@@ -867,14 +813,14 @@ def main(argv=None):
             canonical.to_numpy(),
             -final_var.dispersions_norm.to_numpy(),
             -final_var.highly_variable_nbatches.to_numpy(),
-        ),
+        )
     )
     chosen = [i for i in ranking if eligible[i]][: args.n_top_genes]
     require(len(chosen) >= 3, "Fewer than 3 eligible variable genes")
     final_var["highly_variable"] = False
     final_var.iloc[chosen, final_var.columns.get_loc("highly_variable")] = True
     say(
-        f"CONCATENATE: {total_cells:,} cells on disk; retain every panel gene; {len(chosen):,} consensus HVGs for embeddings",
+        f"CONCATENATE: {total_cells:,} cells on disk; retain every panel gene; {len(chosen):,} consensus HVGs for embeddings"
     )
     combined = partial / "combined_preprocessed.h5ad"
     from anndata.experimental import concat_on_disk
@@ -897,7 +843,7 @@ def main(argv=None):
     if mode == "sketch":
         reference.write_h5ad(partial / "embedding_reference.h5ad", compression="gzip")
     final_var.to_csv(partial / "tables/gene_qc.csv")
-    from utils.preprocessing_plots import make_plots
+    from xenium_spatial.utils.xenium_preprocessing_plots import make_plots
 
     figures = make_plots(summary, plot_cells, final_var, reference, partial / "figures")
     validate_combined(combined, summary, args)
@@ -941,17 +887,17 @@ def main(argv=None):
     )
     (partial / "index.html").write_text(
         '<!doctype html><meta charset="utf-8"><title>Xenium preprocessing</title><body style="font:16px system-ui;max-width:1400px;margin:35px auto">'
-        f"<h1>Xenium preprocessing</h1><p>{total_cells:,} retained cells; {len(final_var):,} genes; embedding mode: {mode}. No cell-type annotation or batch correction.</p>"
-        "<p>All genes remain in the count/log-expression matrices. QC distributions and spatial maps use reproducible cell samples. In sketch mode UMAP/cluster projections are approximate; the shown UMAP is the actual reference embedding.</p>"
-        '<p><a href="tables/sample_qc.csv">Sample QC</a> · <a href="tables/cell_qc.csv.gz">All cell QC decisions</a> · <a href="tables/gene_qc.csv">Gene statistics</a> · <a href="run_manifest.json">Parameters</a></p>'
+        + f"<h1>Xenium preprocessing</h1><p>{total_cells:,} retained cells; {len(final_var):,} genes; embedding mode: {mode}. No cell-type annotation or batch correction.</p>"
+        + "<p>All genes remain in the count/log-expression matrices. QC distributions and spatial maps use reproducible cell samples. In sketch mode UMAP/cluster projections are approximate; the shown UMAP is the actual reference embedding.</p>"
+        + '<p><a href="tables/sample_qc.csv">Sample QC</a> · <a href="tables/cell_qc.csv.gz">All cell QC decisions</a> · <a href="tables/gene_qc.csv">Gene statistics</a> · <a href="run_manifest.json">Parameters</a></p>'
         + summary.to_html(index=False)
         + images
-        + "</body>",
+        + "</body>"
     )
     require(not destination.exists(), "Output appeared during processing")
     partial.rename(destination)
     say(
-        f"FINISHED: {destination / 'combined_preprocessed.h5ad'}; annotation is the next stage",
+        f"FINISHED: {destination / 'combined_preprocessed.h5ad'}; annotation is the next stage"
     )
     return 0
 
